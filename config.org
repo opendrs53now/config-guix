@@ -47,7 +47,7 @@
   (kernel-arguments '("modprobe.blacklist=nouveau" "nouveau.modeset=0" "nvidia-drm.modeset=1" "acpi_backlight=native"))
   (host-name "polaris")
   (name-service-switch %mdns-host-lookup-nss)
-  (timezone "America/Detroit")Z
+  (timezone "America/Detroit")
   (locale "en_US.utf8")
   (keyboard-layout (keyboard-layout "us"))
   (initrd microcode-initrd)
@@ -548,6 +548,7 @@ Home - Packages + Services - Pure Home - Stevensville X11
   ;; BLOCK 10 — OrgCube Menu — boxes within boxes
   ;; Outer box holds inner boxes. No globals leak.
   ;; Emacs makes PDF only. No printing from Emacs.
+  ;; Order: [1] Chats  [2] Files  [3] ACP
 
   (defun make-orgcube-menu-box ()
     "Return OrgCube Menu box. All UI state lives inside this LET."
@@ -556,39 +557,67 @@ Home - Packages + Services - Pure Home - Stevensville X11
           (size 16)
           (margins "0.75in")
           (orientation "portrait")
-          (table-fit "wrap"))
+          (table-fit "wrap")
+          (current-view 'top))
       (lambda (cmd &rest args)
         (pcase cmd
           ('get-file current-file)
           ('set-file (setq current-file (car args)))
           ('get-format (list :font font :size size :margins margins
                              :orientation orientation :table-fit table-fit))
-        ('set-format
-         (let ((plist (car args)))
-           (setq font (or (plist-get plist :font) font))
-           (setq size (or (plist-get plist :size) size))
-           (setq margins (or (plist-get plist :margins) margins))
-           (setq orientation (or (plist-get plist :orientation) orientation))
-           (setq table-fit (or (plist-get plist :table-fit) table-fit))))
-        ('show
-         (with-current-buffer (get-buffer-create "*OrgCube Menu*")
-           (let ((inhibit-read-only t))
-             (erase-buffer)
-             (insert "OrgCube Menu — Polaris λ — Don\n")
-             (insert "================================\n\n")
-             (insert (format "File: %s\n\n" current-file))
-             (insert (format "Format a page: Font: %s  Size: %d pt  Margins: %s\n" font size margins))
-             (insert (format "  Orientation: %s  Table Fit: %s\n\n" orientation table-fit))
-             (insert "[1] Files and Documents — Load file / Format page / Make PDF\n")
-             (insert "[2] Copy Chat Dialogs — WhatsApp / Discord / Mastodon / Open WebUI — Not built yet\n")
-             (insert "[3] AI Assisted Coding — Needs Guix container + resident agent — Later\n")
-             (insert "\nKeys: 1 = Files  2 = Chats  3 = AI  q = quit\n")
-             (insert "\nIn Files box: l = load file, f = change format, p = make PDF\n")
-             (orgcube-menu-mode)
-             (goto-char (point-min)))
-           (pop-to-buffer "*OrgCube Menu*")))
-        (_ (error "Unknown menu cmd: %s" cmd))))))
-          
+          ('set-format
+           (let ((plist (car args)))
+             (setq font (or (plist-get plist :font) font))
+             (setq size (or (plist-get plist :size) size))
+             (setq margins (or (plist-get plist :margins) margins))
+             (setq orientation (or (plist-get plist :orientation) orientation))
+             (setq table-fit (or (plist-get plist :table-fit) table-fit))))
+          ('get-view current-view)
+          ('set-view (setq current-view (car args)))
+          ('show
+           (with-current-buffer (get-buffer-create "*OrgCube Menu*")
+             (let ((inhibit-read-only t))
+               (erase-buffer)
+               (insert "OrgCube Menu — Polaris λ — Don\n")
+               (insert "================================\n\n")
+               (pcase current-view
+                 ('top
+                  (insert (format "File: %s\n\n" current-file))
+                  (insert (format "Format a page: Font: %s  Size: %d pt  Margins: %s\n" font size margins))
+                  (insert (format "  Orientation: %s  Table Fit: %s\n\n" orientation table-fit))
+                  (insert "[1] Copy Chat Dialogs — WhatsApp / Discord / Mastodon / Open WebUI — Not built yet\n")
+                  (insert "[2] Files and Documents Processing — Load file / Format page / Make PDF\n")
+                  (insert "[3] ACP Menu — Agent Client Protocol — Guile agent in Guix container\n")
+                  (insert "\nKeys: 1 = Chats  2 = Files  3 = ACP  q = quit\n"))
+                 ('chats
+                  (insert "[1] Copy Chat Dialogs\n\n")
+                  (insert "  w = WhatsApp\n")
+                  (insert "  d = Discord\n")
+                  (insert "  m = Mastodon\n")
+                  (insert "  o = Open WebUI\n")
+                  (insert "\nKeys: w/d/m/o = source  b = back  q = quit\n")
+                  (insert "Status: Not built yet — placeholders only\n"))
+                 ('files
+                  (insert "[2] Files and Documents Processing\n\n")
+                  (insert (format "File: %s\n\n" current-file))
+                  (insert (format "Format a page: Font: %s  Size: %d pt  Margins: %s\n" font size margins))
+                  (insert (format "  Orientation: %s  Table Fit: %s\n\n" orientation table-fit))
+                  (insert "\nKeys: l = load file  f = change format  p = make PDF  b = back  q = quit\n"))
+                 ('acp
+                  (let* ((abox (orgcube--ensure-acp-box))
+                         (running (funcall abox 'running-p))
+                         (sid (funcall abox 'session-id)))
+                    (insert "[3] ACP Menu — Agent Client Protocol\n\n")
+                    (insert (format "Status: %s — %s\n\n" (if running "RUNNING" "STOPPED") (or sid "no session")))
+                    (insert "  s = start agent  (C-c o a s)\n")
+                    (insert "  p = prompt agent (C-c o a p)\n")
+                    (insert "  q = stop agent   (C-c o a q)\n")
+                    (insert "\nKeys: s/p/q = ACP  b = back  Q = quit + stop\n"))))
+               (orgcube-menu-mode)
+               (goto-char (point-min)))
+             (pop-to-buffer "*OrgCube Menu*")))
+          (_ (error "Unknown menu cmd: %s" cmd))))))
+
   (defvar orgcube--menu-box nil "The one OrgCube Menu box.")
 
   (defun orgcube--ensure-menu-box ()
@@ -596,28 +625,141 @@ Home - Packages + Services - Pure Home - Stevensville X11
       (setq orgcube--menu-box (make-orgcube-menu-box)))
     orgcube--menu-box)
 
-  ;; --- Menu mode — just keys, no mouse needed ---
+  ;; --- Menu mode — keys dispatch by current-view ---
+  ;; Same key, different meaning per box. That's menu-within-menu.
+  ;; Top: 1/2/3 = enter box, q = quit
+  ;; Chats: w/d/m/o = source, b = back
+  ;; Files: l = load, f = format, p = make PDF, b = back
+  ;; ACP:   s = start, p = prompt, q = stop, b = back
   (define-derived-mode orgcube-menu-mode special-mode "OrgCube-Menu"
     "Keys for OrgCube Menu Box."
-    (define-key orgcube-menu-mode-map (kbd "1") #'orgcube-menu-files)
-    (define-key orgcube-menu-mode-map (kbd "2") #'orgcube-menu-chats-placeholder)
-    (define-key orgcube-menu-mode-map (kbd "3") #'orgcube-menu-ai-placeholder)
-    (define-key orgcube-menu-mode-map (kbd "l") #'orgcube-files-load)
-    (define-key orgcube-menu-mode-map (kbd "f") #'orgcube-files-format)
-    (define-key orgcube-menu-mode-map (kbd "p") #'orgcube-files-make-pdf)
-    (define-key orgcube-menu-mode-map (kbd "q") #'quit-window))
+    (define-key orgcube-menu-mode-map (kbd "1") #'orgcube-menu-chats)
+    (define-key orgcube-menu-mode-map (kbd "2") #'orgcube-menu-files)
+    (define-key orgcube-menu-mode-map (kbd "3") #'orgcube-menu-ai)
+    (define-key orgcube-menu-mode-map (kbd "w") #'orgcube-menu-dispatch-w)
+    (define-key orgcube-menu-mode-map (kbd "d") #'orgcube-menu-dispatch-d)
+    (define-key orgcube-menu-mode-map (kbd "m") #'orgcube-menu-dispatch-m)
+    (define-key orgcube-menu-mode-map (kbd "o") #'orgcube-menu-dispatch-o)
+    (define-key orgcube-menu-mode-map (kbd "l") #'orgcube-menu-dispatch-l)
+    (define-key orgcube-menu-mode-map (kbd "f") #'orgcube-menu-dispatch-f)
+    (define-key orgcube-menu-mode-map (kbd "p") #'orgcube-menu-dispatch-p)
+    (define-key orgcube-menu-mode-map (kbd "s") #'orgcube-menu-dispatch-s)
+    (define-key orgcube-menu-mode-map (kbd "b") #'orgcube-menu-back)
+    (define-key orgcube-menu-mode-map (kbd "q") #'orgcube-menu-dispatch-q)
+    (define-key orgcube-menu-mode-map (kbd "Q") #'orgcube-menu-quit-all))
+
+  ;; --- Dispatchers — one key, view decides ---
+  (defun orgcube-menu--view ()
+    "Current menu view: top / chats / files / acp."
+    (funcall (orgcube--ensure-menu-box) 'get-view))
+
+  (defun orgcube-menu-dispatch-p ()
+    "p-by-view: Files = make PDF, ACP = prompt, else no-op."
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('files (orgcube-files-make-pdf))
+      ('acp (orgcube-menu-ai-prompt))
+      (_ (message "p does nothing here — 2 = Files (PDF), 3 = ACP (prompt)"))))
+
+  (defun orgcube-menu-dispatch-s ()
+    "s-by-view: ACP = start, else no-op."
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('acp (orgcube-menu-ai-start))
+      (_ (message "s does nothing here — 3 = ACP (start)"))))
+
+  (defun orgcube-menu-dispatch-q ()
+    "q-by-view: ACP = stop agent, else quit window."
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('acp (orgcube-acp-stop)
+            (funcall (orgcube--ensure-menu-box) 'show))
+      (_ (quit-window))))
+
+  (defun orgcube-menu-dispatch-l ()
+    "l-by-view: Files = load, else no-op."
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('files (orgcube-files-load))
+      (_ (message "l does nothing here — 2 = Files (load)"))))
+
+  (defun orgcube-menu-dispatch-f ()
+    "f-by-view: Files = format, else no-op."
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('files (orgcube-files-format))
+      (_ (message "f does nothing here — 2 = Files (format)"))))
+
+  (defun orgcube-menu-dispatch-w ()
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('chats (orgcube-chats-whatsapp))
+      (_ (message "w does nothing here — 1 = Chats (WhatsApp)"))))
+  (defun orgcube-menu-dispatch-d ()
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('chats (orgcube-chats-discord))
+      (_ (message "d does nothing here — 1 = Chats (Discord)"))))
+  (defun orgcube-menu-dispatch-m ()
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('chats (orgcube-chats-mastodon))
+      (_ (message "m does nothing here — 1 = Chats (Mastodon)"))))
+  (defun orgcube-menu-dispatch-o ()
+    (interactive)
+    (pcase (orgcube-menu--view)
+      ('chats (orgcube-chats-openwebui))
+      (_ (message "o does nothing here — 1 = Chats (Open WebUI)"))))
 
   (defun orgcube-menu-open ()
-    "Open OrgCube Menu — outer box."
+    "Open OrgCube Menu — outer box, top view."
     (interactive)
-    (funcall (orgcube--ensure-menu-box) 'show))
+    (let ((box (orgcube--ensure-menu-box)))
+      (funcall box 'set-view 'top)
+      (funcall box 'show)))
 
-  ;; --- 1. FILES AND DOCUMENTS BOX ---
-  (defun orgcube-menu-files ()
-    "Enter Files and Documents box."
+  (defun orgcube-menu-back ()
+    "Back to top menu."
     (interactive)
-    (funcall (orgcube--ensure-menu-box) 'show)
-    (message "Files and Documents Box — l = load, f = format, p = make PDF"))
+    (let ((box (orgcube--ensure-menu-box)))
+      (funcall box 'set-view 'top)
+      (funcall box 'show)))
+
+  (defun orgcube-menu-quit-all ()
+    "Stop ACP if running, close menu."
+    (interactive)
+    (when (funcall (orgcube--ensure-acp-box) 'running-p)
+      (orgcube-acp-stop))
+    (quit-window))
+
+  ;; --- [1] COPY CHAT DIALOGS BOX ---
+  (defun orgcube-menu-chats ()
+    "Enter [1] Copy Chat Dialogs box."
+    (interactive)
+    (let ((box (orgcube--ensure-menu-box)))
+      (funcall box 'set-view 'chats)
+      (funcall box 'show)))
+
+  (defun orgcube-chats-whatsapp ()
+    (interactive)
+    (message "Chats: WhatsApp — Not built yet"))
+  (defun orgcube-chats-discord ()
+    (interactive)
+    (message "Chats: Discord — Not built yet"))
+  (defun orgcube-chats-mastodon ()
+    (interactive)
+    (message "Chats: Mastodon — Not built yet"))
+  (defun orgcube-chats-openwebui ()
+    (interactive)
+    (message "Chats: Open WebUI — Not built yet"))
+
+  ;; --- [2] FILES AND DOCUMENTS PROCESSING BOX ---
+  (defun orgcube-menu-files ()
+    "Enter [2] Files and Documents Processing box."
+    (interactive)
+    (let ((box (orgcube--ensure-menu-box)))
+      (funcall box 'set-view 'files)
+      (funcall box 'show)))
 
   (defun orgcube-files-load ()
     "Load a file into Files box. Any valid file /path/location."
@@ -636,7 +778,6 @@ Home - Packages + Services - Pure Home - Stevensville X11
            (font (read-string "Font: " (plist-get cur :font)))
            (size (read-number "Size pt: " (plist-get cur :size)))
            (margins (read-string "Margins (e.g. 0.75in): " (plist-get cur :margins)))
-           ;; This-or-that: completing-read with require-match, no free typing.
            (orientation (completing-read "Orientation (portrait or landscape): "
                                          '("portrait" "landscape")
                                          nil t (plist-get cur :orientation)))
@@ -650,7 +791,7 @@ Home - Packages + Services - Pure Home - Stevensville X11
                                      :orientation orientation :table-fit table-fit))
       (funcall box 'show)))
 
-   (defun orgcube--fix-longtable-for-wrap (tex-file)
+  (defun orgcube--fix-longtable-for-wrap (tex-file)
     "Rewrite longtable column specs to p{0.48\\textwidth} so cells wrap."
     (with-temp-buffer
       (insert-file-contents tex-file)
@@ -660,18 +801,13 @@ Home - Packages + Services - Pure Home - Stevensville X11
          "\\begin{longtable}{p{0.48\\textwidth} p{0.48\\textwidth}}"
          t t))
       (write-file tex-file)))
-  
+
   (defun orgcube--fix-longtable-for-shrink (tex-file)
     "Wrap longtable in adjustbox so wide tables shrink to fit.
   Used when Table Fit = shrink."
     (with-temp-buffer
       (insert-file-contents tex-file)
       (goto-char (point-min))
-      ;; Only wrap if not already wrapped. Simple: replace \begin{longtable}
-      ;; with adjustbox start is not valid for longtable, so instead we
-      ;; leave longtable alone and rely on geometry + small tabcolsep.
-      ;; Shrink is handled by geometry + font size in this version.
-      ;; This function is kept as a hook so shrink is not silently ignored.
       (message "Table Fit: shrink — using narrow tabcolsep, no forced p{} columns")
       (write-file tex-file)))
 
@@ -695,7 +831,6 @@ Home - Packages + Services - Pure Home - Stevensville X11
              (out-dir (file-name-directory file))
              (tex-file (concat base ".tex"))
              (pdf-file (concat base ".pdf"))
-             ;; Geometry: landscape is a separate option, not a margin.
              (geometry-opts (if (string= orientation "landscape")
                                 (format "margin=%s,landscape" margins)
                               (format "margin=%s" margins))))
@@ -708,8 +843,6 @@ Home - Packages + Services - Pure Home - Stevensville X11
           (while (re-search-forward "^.*DON[ \t]*[-—][ \t]*.*BLOCK.*\\[.*chars.*lines\\].*$" nil t)
             (replace-match "" nil nil))
           (goto-char (point-min))
-          ;; Strip only CLASS / OPTIONS, NOT LATEX_HEADER.
-          ;; Your #+LATEX_HEADER: lines survive now.
           (while (re-search-forward "^#\\+LATEX_CLASS:.*$\\|^#\\+OPTIONS:.*$" nil t)
             (replace-match "" nil nil))
           (org-mode)
@@ -734,13 +867,11 @@ Home - Packages + Services - Pure Home - Stevensville X11
                 (org-latex-default-class "orgcube-page"))
             (org-export-to-file 'latex tex-file nil nil nil nil nil))
           (set-buffer-modified-p nil))
-        ;; Table Fit actually does something now.
         (cond
          ((string= table-fit "wrap")
           (orgcube--fix-longtable-for-wrap tex-file))
          ((string= table-fit "shrink")
           (orgcube--fix-longtable-for-shrink tex-file)))
-        ;; Two xelatex runs: second fixes references.
         (shell-command (format "cd %s && xelatex -interaction nonstopmode %s"
                                (shell-quote-argument out-dir)
                                (shell-quote-argument (file-name-nondirectory tex-file))))
@@ -749,28 +880,306 @@ Home - Packages + Services - Pure Home - Stevensville X11
                                (shell-quote-argument (file-name-nondirectory tex-file))))
         (if (file-exists-p pdf-file)
             (progn
-              ;; Cleanup: back to 3 files only. Delete xelatex byproducts.
               (dolist (ext '(".aux" ".log" ".out"))
                 (let ((f (concat base ext)))
                   (when (file-exists-p f)
                     (delete-file f))))
               (message "PDF made: %s %dpt %s %s TableFit %s" pdf-file size margins orientation table-fit))
           (message "PDF FAILED — check %s.log in %s" tex-file out-dir)))))
-
-  ;; --- 2. COPY CHAT DIALOGS BOX — PLACEHOLDER ---
-  (defun orgcube-menu-chats-placeholder ()
-    "Placeholder — Copy Chat Dialogs Box."
+  
+  ;; --- [3] ACP Menu Box — Block 11, not a placeholder ---
+  (defun orgcube-menu-ai ()
+    "Enter [3] ACP Menu box."
     (interactive)
-    (message "Copy Chat Dialogs — Not built yet — Will hold: WhatsApp / Discord / Mastodon / Open WebUI boxes"))
+    (let ((box (orgcube--ensure-menu-box)))
+      (funcall box 'set-view 'acp)
+      (funcall box 'show)))
 
-  ;; --- 3. AI ASSISTED CODING BOX — PLACEHOLDER ---
-  (defun orgcube-menu-ai-placeholder ()
-    "Placeholder — AI Coding Box needs container + resident agent."
+  (defun orgcube-menu-ai-start ()
+    "ACP start from menu. Caller already checked view = acp."
     (interactive)
-    (message "AI Assisted Coding — Later — Needs: Guix container box + Guile box + resident agent inside container. Do NOT run on Polaris directly."))
+    (orgcube-acp-start)
+    (run-with-timer 2.5 nil
+                    (lambda () (funcall (orgcube--ensure-menu-box) 'show))))
 
-  ;; Key to open menu
+  (defun orgcube-menu-ai-prompt ()
+    "ACP prompt from menu. Caller already checked view = acp."
+    (interactive)
+    (orgcube-acp-prompt (read-string "ACP prompt: "))
+    (funcall (orgcube--ensure-menu-box) 'show))
+
+  ;; Key to open menu — keep this, it was in the old tail
   (global-set-key (kbd "C-c o m") #'orgcube-menu-open)
+#+END_SRC
+
+* BLOCK 11 — ACP — Agent Client Protocol — AI Box — boxes within boxes
+#+BEGIN_SRC emacs-lisp :tangle ~/dotfiles/config-guix/init.el
+  ;; BLOCK 11 — ACP — Agent Client Protocol
+  ;; Emacs <-> Guile agent in Guix container. Agent NEVER runs on Polaris.
+
+  (defvar orgcube-acp-container-dir
+    (expand-file-name "~/dotfiles/config-guix/orgcube/")
+    "Code dir for acp-agent.scm — lives with eigencube.scm, not in ~/OrgCube data.")
+  (defvar orgcube-acp-session-id nil
+    "Current ACP session id, set by session/new.")
+
+  (defvar orgcube--acp-box nil "The one OrgCube ACP box.")
+
+  (defun orgcube--ensure-acp-box ()
+    (unless orgcube--acp-box
+      (setq orgcube--acp-box
+            (let ((process nil) (running nil) (session-id nil)
+                  (request-id 0) (pending (make-hash-table :test 'equal)))
+              (lambda (cmd &rest args)
+                (pcase cmd
+                  ('running-p running)
+                  ('session-id session-id)
+                  ('process process)
+                  ('next-id (setq request-id (1+ request-id)))
+                  ('set-session (setq session-id (car args))
+                                (setq orgcube-acp-session-id session-id))
+                  ('set-process (setq process (car args))
+                                (setq running (and process (process-live-p process))))
+                  ('set-running (setq running (car args)))
+                  ('put-pending (puthash (car args) (cadr args) pending))
+                  ('get-pending (gethash (car args) pending))
+                  ('del-pending (remhash (car args) pending))
+                  (_ (error "Unknown ACP cmd: %s" cmd)))))))
+    orgcube--acp-box)
+
+  (defun orgcube-acp--assoc-any (key alist)
+    "Assoc KEY in ALIST, trying symbol KEY and string KEY."
+    (or (cdr (assoc key alist))
+        (cdr (assoc (if (symbolp key) (symbol-name key) key) alist))
+        (cdr (assoc (if (stringp key) (intern key) key) alist))))
+
+  (defun orgcube-acp-send (method params)
+    "Send ACP JSON-RPC METHOD with PARAMS to the Guile agent."
+    (let* ((box (orgcube--ensure-acp-box))
+           (proc (funcall box 'process))
+           (id (funcall box 'next-id))
+           (msg (json-encode `((jsonrpc . "2.0") (id . ,id)
+                               (method . ,method) (params . ,params)))))
+      (unless (and proc (process-live-p proc))
+        (error "ACP agent not running — C-c o a s to start"))
+      (funcall box 'put-pending id method)
+      (process-send-string proc (concat msg "\n"))
+      id))
+
+  (defun orgcube-acp--filter (proc string)
+    "ACP process filter. Parse complete lines only."
+    (with-current-buffer (get-buffer-create "*OrgCube ACP*")
+      (goto-char (point-max))
+      (insert string)
+      (goto-char (point-min))
+      (let ((line-start (point-min)))
+        (while (search-forward "\n" nil t)
+          (let ((line (buffer-substring-no-properties
+                       line-start (1- (point)))))
+            (setq line-start (point))
+            (when (> (length (string-trim line)) 0)
+              (orgcube-acp--handle-line line))))
+        ;; Keep only incomplete tail, delete processed lines
+        (delete-region (point-min) line-start))))
+
+  (defun orgcube-acp--handle-line (line)
+    "Handle one ACP JSON line from the agent. Ignore non-JSON noise."
+    (when (string-prefix-p "{" (string-trim line))
+      (condition-case err
+          (let* ((obj (json-read-from-string line))
+                 (result (orgcube-acp--assoc-any 'result obj))
+                 (err-obj (orgcube-acp--assoc-any 'error obj))
+                 (id (orgcube-acp--assoc-any 'id obj)))
+            (cond
+             (err-obj
+              (message "ACP ERR %s" (orgcube-acp--assoc-any 'message err-obj)))
+             ((and id result)
+              (orgcube-acp--handle-result id result))
+             (t (message "ACP: %s" (string-trim line)))))
+        (error (message "ACP parse ERR %s: %s" err line)))))
+
+  (defun orgcube-acp--prompt-text-from-result (result)
+    "Extract plain text from an ACP prompt RESULT content block."
+    (let ((content (orgcube-acp--assoc-any 'content result)))
+      (cond
+       ((vectorp content)
+        (when (> (length content) 0)
+          (let ((first (aref content 0)))
+            (cond ((listp first) (orgcube-acp--assoc-any 'text first))
+                  ((vectorp first) nil)
+                  ((stringp first) first)
+                  (t nil)))))
+       ((and (listp content) (listp (car content)))
+        (orgcube-acp--assoc-any 'text (car content)))
+       ((stringp content) content)
+       (t (format "%s" result)))))
+
+  (defun orgcube-acp--handle-result (id result)
+    "Handle ACP result for request ID."
+    (let* ((box (orgcube--ensure-acp-box))
+           (method (funcall box 'get-pending id)))
+      (funcall box 'del-pending id)
+      (pcase method
+        ("initialize"
+         (message "ACP initialized: %s" result)
+         (orgcube-acp-send "session/new"
+                           `((cwd . ,(expand-file-name "~/OrgCube/"))
+                             (mcpServers . []))))
+        ("session/new"
+         (let ((sid (or (orgcube-acp--assoc-any 'sessionId result)
+                        (orgcube-acp--assoc-any 'session_id result))))
+           (when sid
+             (funcall box 'set-session sid)
+             (message "ACP session: %s — ready for prompt" sid))))
+        ("prompt"
+         (let ((text (orgcube-acp--prompt-text-from-result result)))
+           (with-current-buffer (get-buffer-create "*OrgCube ACP*")
+             (goto-char (point-max))
+             (insert "\n--- ACP prompt ---\n" (or text "") "\n"))
+           (with-temp-buffer
+             (insert (format-time-string "* %Y-%m-%d %H:%M:%S ACP prompt\n" (current-time)))
+             (insert (or text "") "\n\n")
+             (append-to-file (point-min) (point-max) "~/OrgCube/history.org"))
+           (message "ACP prompt done:\n%s" (or text ""))))
+        (_ (message "ACP %s -> %s" method result)))))
+
+  ;; --- TOOLS — Polaris fast path, Blocks 3/4 ---
+  (defun orgcube-acp-tool-search (query)
+    "orgcube/search — Block 11 tool -> Block 3 eigencube-query."
+    (if (string-empty-p (string-trim (or query "")))
+        "EIGEN OK — empty query"
+      (with-temp-buffer
+        (let ((exit-code
+               (call-process "guile" nil t nil
+                             "--no-auto-compile"
+                             "-L" (expand-file-name "~/dotfiles/config-guix")
+                             "-L" (expand-file-name "~/dotfiles/config-guix/my-packages")
+                             "-c" (format "(use-modules (orgcube eigencube)) (let ((hits (eigencube-query %S))) (if (null? hits) (display \"EIGEN OK — 0 hits\") (for-each (lambda (r) (format #t \"~a:~a: ~a~%%\" (car r) (cadr r) (caddr r))) hits)))" query))))
+          (if (zerop exit-code) (buffer-string)
+            (format "EIGEN ERR — guile exit %d: %s" exit-code (buffer-string)))))))
+
+  (defun orgcube-acp-tool-capture (text tag)
+    "orgcube/capture — Block 11 tool -> Block 4 orgcube--capture."
+    (orgcube-ensure)
+    (orgcube--capture (or text "") (or tag "MIN") "ACP")
+    (format "CAPTURED %d chars [%s] -> inbox.org" (length (or text "")) (or tag "MIN")))
+
+  ;; --- START / STOP — Guix container, NOT Polaris directly ---
+  (defun orgcube-acp-start ()
+    "Start Guile ACP agent in a Guix container. C-c o a s."
+    (interactive)
+    (let ((box (orgcube--ensure-acp-box)))
+      (when (funcall box 'running-p)
+        (error "ACP already running — session %s" (funcall box 'session-id)))
+      (orgcube-ensure)
+      (unless (file-directory-p orgcube-acp-container-dir)
+        (make-directory orgcube-acp-container-dir t))
+      (let* ((agent-file (expand-file-name "acp-agent.scm" orgcube-acp-container-dir))
+             (cmd (list "guix" "shell" "--container" "--network"
+                        (concat "--share=" (expand-file-name "~/OrgCube/") "=/OrgCube")
+                        (concat "--share=" (expand-file-name "~/dotfiles/config-guix/orgcube") "=/orgcube/orgcube")
+                        (concat "--share=" (expand-file-name "~/dotfiles/config-guix/my-packages") "=/orgcube/my-packages")
+                        "guile" "guile-json" "--" "guile"
+                        "--no-auto-compile"
+                        "-L" "/orgcube" "-L" "/orgcube/my-packages"
+                        "-l" "/orgcube/orgcube/acp-agent.scm")))
+        (unless (file-exists-p agent-file)
+          (orgcube-acp--write-agent-template agent-file))
+  ;; TZ: No env hack. Guile does it natively.
+  ;; trace log = UTC (gmtime), history.org = Detroit (Emacs localtime).
+  ;; They are SUPPOSED to differ by 5h — different gates.
+        (let ((proc (make-process :name "orgcube-acp"
+                                   :buffer "*OrgCube ACP*"
+                                   :command cmd
+                                   :filter #'orgcube-acp--filter
+                                   :sentinel (lambda (p ev) (message "ACP agent: %s" (string-trim ev))))))
+          (funcall box 'set-process proc)
+          (funcall box 'set-running t)
+          (message "ACP agent starting in Guix container — sending initialize...")
+          (run-with-timer 2 nil (lambda ()
+                                  (orgcube-acp-send "initialize"
+                                                    `((protocolVersion . 1)
+                                                      (clientInfo . ((name . "OrgCube-Emacs")
+                                                                     (version . "9.0")))
+                                                      (capabilities . ((fs . ((readTextFile . t) (writeTextFile . t)))
+                                                                       (terminal . t)))))))))))
+
+  (defun orgcube-acp-stop ()
+    "Stop ACP agent container."
+    (interactive)
+    (let* ((box (orgcube--ensure-acp-box))
+           (proc (funcall box 'process)))
+      (when (and proc (process-live-p proc))
+        (delete-process proc))
+      (funcall box 'set-running nil)
+      (funcall box 'set-session nil)
+      (message "ACP stopped")))
+
+  (defun orgcube-acp-prompt (query)
+    "Send ACP prompt to Guile agent. C-c o a p."
+    (interactive "sACP prompt: ")
+    (let ((box (orgcube--ensure-acp-box)))
+      (unless (funcall box 'running-p)
+        (error "ACP not running — C-c o a s first"))
+      (unless (funcall box 'session-id)
+        (error "ACP session not ready yet — wait for session/new"))
+      (orgcube-acp-send "prompt"
+                        `((sessionId . ,(funcall box 'session-id))
+                          (prompt . ((type . "text") (text . ,query)))))))
+
+  (defun orgcube-acp--write-agent-template (path)
+    "Write Guile ACP agent. Overwrites — this is the source of truth."
+    (with-temp-file path
+      (insert ";; acp-agent.scm — Guile ACP agent — runs INSIDE Guix container\n")
+      (insert "(use-modules (json) (orgcube eigencube) (ice-9 textual-ports) (ice-9 time) (srfi srfi-1) (srfi srfi-13) (srfi srfi-19))\n")
+      (insert "(define trace-file \"/OrgCube/acp-trace.log\")\n")
+      (insert "(define (utc-now) (strftime \"%Y-%m-%d %H:%M:%S UTC\" (gmtime (car(gettimeofday)))))\n")
+      (insert "(define (trace fmt . args) (let ((p (open-file trace-file \"a\"))) (format p \"~a \" (utc-now)) (apply format p fmt args) (newline p) (close-port p)))\n")
+      (insert "(define (reply id result) (display (scm->json-string `((jsonrpc . \"2.0\") (id . ,id) (result . ,result)))) (newline) (force-output))\n")
+      (insert "(define (as-string x) (cond ((string? x) x) ((symbol? x) (symbol->string x)) ((number? x) (number->string x)) (else (format #f \"~a\" x))))\n")
+      (insert "(define (prompt-text params) (let* ((pr (or (assoc-ref params \"prompt\") (assoc-ref params 'prompt))) (alist (cond ((vector? pr) (vector->list pr)) ((pair? pr) pr) (else '())))) (cond ((string? pr) pr) ((symbol? pr) (symbol->string pr)) ((or (vector? pr) (pair? pr)) (as-string (or (assoc-ref alist \"text\") (assoc-ref alist 'text)))) (else #f))))\n")
+      (insert "(define (handle line)\n")
+      (insert "  (let* ((obj (json-string->scm line))\n")
+      (insert "         (id (or (assoc-ref obj \"id\") (assoc-ref obj 'id)))\n")
+      (insert "         (method (as-string (or (assoc-ref obj \"method\") (assoc-ref obj 'method))))\n")
+      (insert "         (params (or (assoc-ref obj \"params\") (assoc-ref obj 'params))))\n")
+      (insert "    (cond\n")
+      (insert "      ((not (string? method)) (trace \"ignore notification/no-method: ~a\" line))\n")
+      (insert "      ((string=? method \"initialize\") (reply id '((protocolVersion . 1) (agentInfo . ((name . \"OrgCube-Guile\"))))))\n")
+      (insert "      ((string=? method \"session/new\") (reply id `((sessionId . \"orgcube-1\"))))\n")
+      (insert "      ((string=? method \"prompt\")\n")
+      (insert "       (let* ((text (or (as-string (prompt-text params)) \"\"))\n")
+      (insert "              (hits (eigencube-query text))\n")
+      (insert "              (hits (filter (lambda (h) (not (or (string-suffix? \"/history.org\" (car h)) (string-suffix? \"/acp-trace.log\" (car h))))) hits))\n")
+      (insert "              (hits (delete-duplicates (map (lambda (h) (list (if (string-prefix? \"/home/don/OrgCube\" (car h)) (string-append \"/OrgCube\" (substring (car h) (string-length \"/home/don/OrgCube\"))) (car h)) (cadr h) (caddr h))) (if (list? hits) hits '())) equal?))\n")
+      (insert "              (hits-str (string-join (map (lambda (h) (format #f \"~a:~a: ~a\" (car h) (cadr h) (caddr h))) hits) \"\\n\")))\n")
+      (insert "         (trace \"prompt=[~a] hits=~a\" text (length hits))\n")
+      (insert "         (when (pair? hits) (trace \"first-hit=~a\" (car hits)))\n")
+      (insert "         (reply id `((stopReason . \"end_turn\") (content . #(((type . \"text\") (text . ,(format #f \"EIGEN ~a hits on ~s\\n~a\" (length hits) text hits-str)))))))))\n")
+      (insert "      (else (reply id '((error . \"unknown method\")))))))\n")
+      (insert "(let loop () (let ((line (get-line (current-input-port)))) (when line (catch #t (lambda () (handle line)) (lambda (k . args) (trace \"handle error: ~a\" args))) (loop))))\n"))
+    (message "ACP agent template written: %s — edit it, then C-c o a s" path))
+
+  (defun orgcube-acp-regenerate ()
+    "Regenerate acp-agent.scm from Block 11 template. C-c o a r."
+    (interactive)
+    (when (funcall (orgcube--ensure-acp-box) 'running-p)
+      (orgcube-acp-stop))
+    (let ((agent-file (expand-file-name "acp-agent.scm" orgcube-acp-container-dir)))
+      (orgcube-acp--write-agent-template agent-file)
+      (message "Regenerated %s — now C-c o a s" agent-file)))
+
+  (defun orgcube-menu-ai-placeholder ()
+    "Block 10 Menu [3] -> real ACP."
+    (interactive)
+    (if (funcall (orgcube--ensure-acp-box) 'running-p)
+        (orgcube-acp-prompt (read-string "ACP prompt: "))
+      (orgcube-acp-start)))
+
+  (global-set-key (kbd "C-c o a s") #'orgcube-acp-start)
+  (global-set-key (kbd "C-c o a q") #'orgcube-acp-stop)
+  (global-set-key (kbd "C-c o a p") #'orgcube-acp-prompt)
+  (global-set-key (kbd "C-c o a r") #'orgcube-acp-regenerate)
 #+END_SRC
 
 ** LaTeX PDF — λ everywhere (Polaris v5 Ring0 4B)
