@@ -39,7 +39,7 @@ Current sync — Nov 28, 2026:
 
 - **YubiCube — planned / shelved, not built yet:**
     - YubiKey connects to OrgCube as YubiCube.
-    - AI / ACP agent is delimited to **public areas** of disk memory by default — `~/OrgCube/` public notes, inbox,   history.org acp-trace.log.
+    - AI / ACP agent is delimited to **public areas** of disk memory by default — `~/OrgCube/` public notes, inbox, history.org acp-trace.log.
     - Broader access to filesystem and encrypted disk areas require permission verified by YubiKey touch.
 
 ## Does
@@ -56,14 +56,16 @@ OrgCube v6 2026-11-05 → v9 2026-11-19 → Blocks 1-10 sync 2026-11-25 → ACP 
         - UI Menu is self explanatory. No manual needed to use it.
         - `File: /home/don/OrgCube/inbox/inbox.org`
         - `Format a page:defaults =  Font: DejaVu Sans  Size: 16 pt  Margins: 0.75in`
-        - `Orientation: portrait or landscape  Table Fit: wrap or shrink
+        - `Orientation: portrait or landscape  Table Fit: wrap or shrink`
         - `[1] Copy Chat Dialogs — WhatsApp working prototype -- / Discord / Mastodon / Open WebUI — Not built yet`
         - `[2] Files and Documents Processing — Load file / Format page / Make PDF`
                 - In Files box: `l` = load file, `f` = change format, `p` = make PDF
-                - PDF: extarticle 8-20pt, DejaVu, xelatex, strips `#+LATEX_CLASS` / `#+OPTIONS` only, keeps `#+LATEX_HEADER`, wrap vs shrink table-fit, 2x xelatex runs, cleanup to `.org` / `.tex` / `.pdf` only
+                - PDF: extarticle 8-20pt, DejaVu, xelatex, strips `#+LATEX_CLASS` / `#+OPTIONS` only, keeps
+
+`#+LATEX_HEADER`, wrap vs shrink table-fit, 2x xelatex runs, cleanup to `.org` / `.tex` / `.pdf` only
                 - Emacs makes PDF only. No printing from Emacs.
-                
-        - `[3] ACP Menu — Agent Client Protocol — Guile agent in Guix container`
+
+- `[3] ACP Menu — Agent Client Protocol — Guile agent in Guix container`
                 - Menu header: `OrgCube Menu — Polaris λ — Don`
                 - ACP sub-menu header: `[3] ACP Menu — Agent Client Protocol`
                 - Status line:
@@ -79,6 +81,7 @@ OrgCube v6 2026-11-05 → v9 2026-11-19 → Blocks 1-10 sync 2026-11-25 → ACP 
                 - `C-c o a s` = rewrite + start agent
                 - Regenerate = rewrite template file. `r` does just that step. `s` does that step plus start.
                 - Safe workflow: `r` → `s` → `p`. Or just `s` alone if you have not hand-edited `acp-agent.scm` — `s` will regenerate it for you anyway.
+                
 - `C-c o e` → xelatex DejaVu → `PDF file produced.` clean — keeps inbox at root, moves pdf/tex/txt to `exports/`
 
 - **What is EIGEN search and memory?**
@@ -91,7 +94,7 @@ OrgCube v6 2026-11-05 → v9 2026-11-19 → Blocks 1-10 sync 2026-11-25 → ACP 
                 - `~/OrgCube/history.org` — long-term, every ACP prompt + result, Detroit localtime
                 - `~/OrgCube/acp-trace.log` — machine log, UTC, for debugging
         - That is why OrgCube is the durable layer: if Emacs closes, if the agent stops, if the machine reboots, the memory is still in `~/OrgCube/` as plain Org text.
-        
+
 - **ACP — how it works:**
         - Emacs talks JSON-RPC to a Guile agent running in `guix shell --container --network`
         - Agent searches `~/OrgCube/` via EIGEN, returns hits
@@ -100,7 +103,6 @@ OrgCube v6 2026-11-05 → v9 2026-11-19 → Blocks 1-10 sync 2026-11-25 → ACP 
                 - `~/OrgCube/history.org` — human log, Detroit localtime — `* 2026-11-28 09:24:06 ACP prompt`
         - Verified 2026-11-28: `C-c o a p` → `TestTZ` → `EIGEN 0 hits`, history entry added, no crash
         - `TestTZ` = dummy string, 0 hits is correct — it proves search ran
-        
 - **Automating copy/paste for chatbox capture prototype — USER-COPY ONLY:**
                 - `C-c o w` → START watcher box — `(interactive)` — 0.5s delay / 1s repeat
                 - `C-c o W` → STOP watcher box — split from w, fixes `STARTED BLOCK=2` toggle bug
@@ -110,7 +112,7 @@ OrgCube v6 2026-11-05 → v9 2026-11-19 → Blocks 1-10 sync 2026-11-25 → ACP 
                 - 150k cap prevents inbox-into-inbox flood
                 - Guards: blocks `#+TITLE: OrgCube Inbox` and `% Created (% inbox.tex)` latex recursion
                 - Fix: stale-buffer after `C-c o c` — now forces `revert-buffer` so disk == buffer
-                
+
 - Fixed in v6: lexical-binding col0, mv bug, Xmodmap load-file → shell-command, ox-latex truncation
 - Fixed in v8.6.8: backups in `~/OrgCube/inbox/.bak/` — 139k / 127k verified — copied to `/home/don/AI_tutorials_text/Building_OrgCube/` then rm -rf .bak to keep tidy for future work
 - Exports: `pandoc file.org -o file.pdf` + `chmod 444 *.pdf` → readable but not writable — opens in okular / evince — `*.org` stays 644 editable in Emacs
@@ -118,6 +120,33 @@ OrgCube v6 2026-11-05 → v9 2026-11-19 → Blocks 1-10 sync 2026-11-25 → ACP 
 **Breathes.** `eye-relief.sh` gammastep — `flatpak/sync.sh` 10 apps — fixes `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 **Fixes.** `00-fix-pulse-runtime.desktop` — `/run/user/1000` perms.
+
+## OrgCube Files — What Is Live, What Is Shelved — Nov 28, 2026
+
+Live path is: `init.el` → `C-c o m` → `[3] ACP` → `orgcube/acp-agent.scm` → `~/OrgCube/`
+
+| File | Status | What It Is |
+| --- | --- | --- |
+
+| `orgcube/acp-agent.scm` | Live | Current ACP agent. JSON-RPC, Guile in Guix container, EIGEN search, `gmtime` fix. Regenerated by `C-c o a r` / `s`. |
+
+| `orgcube/eigencube.scm` | Live helper | EIGEN search helper used with live path. Nov 26 sync. |
+
+| `orgcube/orgcube.scm` | Shelved Ring0 | Prototype library. Stub `eigencube_query` returns `'()` — always 0 hits. Points to old `/home/don/dotfiles/orgcube/org-memory/*.cube` path that no longer exists. `yubicube-present?` is only `lsusb` grep, no touch / no clearance. |
+
+| `orgcube/orgcube-host.scm` | Shelved Ring0 | Old JSON host loop. Returns fake `EIGEN_OK:` + query, never reads disk. Nothing calls it. Replaced by `acp-agent.scm`. |
+
+| `orgcube/orgcube.org` | Shelved Ring0 | Org source that tangles `orgcube.scm` + `orgcube-host.scm` + old `ob-orgcube.el`. Out of sync with on-disk `ob-orgcube.el`. Kept as design record only. |
+
+| `orgcube/ob-orgcube.el` | Shelved | Babel placeholder. Returns string `EIGEN query: ... use eigencube.scm via Geiser`. No execution. Not loaded by live Menu. |
+
+| `orgcube/ob-orgcube.scm` | Shelved | Babel executor. Calls stub `eigencube-query`, so always `EIGEN OK — 0 hits`. Not loaded by live Menu. |
+
+| `orgcube/Xmodmap.cube` | Deleted | Old Ring0 cube file. Deleted locally Nov 28. Remove from GitHub in this push. |
+
+| `orgcube/polaris.cube` | Deleted | Old Ring0 cube file. Deleted locally Nov 28. Remove from GitHub in this push. |
+
+Rule: If it is not `acp-agent.scm` / `eigencube.scm` / `init.el`, it is not live. Do not debug the shelved files as if they run.
 
 ## Adjacent
 
