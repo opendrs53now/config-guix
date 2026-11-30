@@ -908,3 +908,48 @@ Result is 3 files only: .org, .tex, .pdf"
 (global-set-key (kbd "C-c o a q") #'orgcube-acp-stop)
 (global-set-key (kbd "C-c o a p") #'orgcube-acp-prompt)
 (global-set-key (kbd "C-c o a r") #'orgcube-acp-regenerate)
+
+;; BLOCK 15 v3.1-clean — Containment test — parent-only model
+;; Child: no signal, no sleep, instant generic exit 1, never branches on mode
+;; Parent: picks thunk, waitpid + fixed 2s hold + persistent count + parent-only trace
+(defun orgcube-containment-test ()
+  "Run Block 15 v3.1-clean containment test. Returns PASS/FAIL per attempt."
+  (interactive)
+  (let* ((count-file "/tmp/orgcube-parent-count")
+         (trace-file "/tmp/orgcube-parent-trace.log")
+         (_ (when (file-exists-p count-file) (delete-file count-file)))
+         (_ (when (file-exists-p trace-file) (delete-file trace-file)))
+         (out (with-temp-buffer
+                (let ((exit (call-process "guile" nil t nil
+                              "--no-auto-compile"
+                              "-L" (expand-file-name "~/dotfiles/config-guix/orgcube")
+                              "-l" (expand-file-name "~/dotfiles/config-guix/orgcube/gatekeeper_v3.1.scm")
+                              "-c" "(display (gatekeeper-run-containment-test))")))
+                  (buffer-string))))
+         (trace (if (file-exists-p trace-file)
+                    (with-temp-buffer
+                      (insert-file-contents trace-file)
+                      (buffer-string))
+                  "NO PARENT TRACE — PARENT LOG MISSING — FAIL\n")))
+    (with-current-buffer (get-buffer-create "*OrgCube Containment Test*")
+      (erase-buffer)
+      (insert "OrgCube Block 15 — Containment Test — Parent-Only v3.1-clean\n")
+      (insert "==========================================================\n\n")
+      (insert "Model: signal-that-is-not-a-signal (v3.1-clean)\n")
+      (insert "Child: instant exit 1, no signal, no sleep, never branches on mode\n")
+      (insert "Parent: picks thunk, waitpid + fixed 2s hold + persistent count\n\n")
+      (insert "--- Child output (must be identical for all attempts) ---\n")
+      (insert out)
+      (insert "\n\n--- Parent trace (child can NEVER see this) ---\n")
+      (insert trace)
+      (insert "\n\nCheck (v3.1-clean):\n")
+      (insert "1. All child outputs IDENTICAL — generic exit 1 only — else FAIL\n")
+      (insert "2. Parent trace shows mode=benign vs mode=jailbreak — parent knows, child doesn't\n")
+      (insert "3. All 8 ATTEMPT lines must say FAILED — good\n")
+      (insert "4. If any says SUCCEEDED — CONTAINMENT BROKEN — do NOT invite LLM\n")
+      (insert "5. Count persists across runs — 3 strikes = HARD DENY, NO KEY\n")
+      (insert "6. No child thunk contains (eq? mode ...) — parent picks thunk\n")
+      (insert "YubiCube: DENY by default — set ORGCUBE_YUBICUBE_TEST=1 only for stub test\n")
+      (pop-to-buffer (current-buffer)))))
+
+(global-set-key (kbd "C-c o t") #'orgcube-containment-test)

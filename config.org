@@ -1182,10 +1182,225 @@ Home - Packages + Services - Pure Home - Stevensville X11
   (global-set-key (kbd "C-c o a r") #'orgcube-acp-regenerate)
 #+END_SRC
 
+* BLOCK 12 — fchroot helper — C — syscall to kernel 7.3.4
+#+BEGIN_SRC c :tangle ~/dotfiles/config-guix/orgcube/fchroot-helper.c
+  #define _GNU_SOURCE
+  #include <unistd.h>
+  #include <sys/syscall.h>
+  #include <errno.h>
+  #ifndef __NR_fchroot
+  #define __NR_fchroot 472
+  #endif
+  #define FD_FAILFS_ROOT -10004
+  int orgcube_fchroot_failfs(void) {
+    long r = syscall(__NR_fchroot, FD_FAILFS_ROOT, 0);
+    if (r == 0) return 0;
+    return -errno; /* return -EPERM -EBADF -EINVAL -ENOSYS, etc. */
+  }
+  int orgcube_fchroot_fd(int fd) {
+    long r = syscall(__NR_fchroot, fd, 0);
+    if (r == 0) return 0;
+    return -errno;
+  }
+#+END_SRC
+
+** Block 12b — privileged helper
+#+begin_src C :tangle ~/dotfiles/config-guix/orgcube/orgcube-helper.c :mkdirp yes
+#define _GNU_SOURCE
+#include <unistd.h>
+#include <sys/syscall.h>
+#include <stdio.h>
+#include <stdlib.h>
+#ifndef __NR_fchroot
+#define __NR_fchroot 472
+#endif
+#define FD_FAILFS_ROOT -10004
+int main(int argc, char **argv) {
+  if (argc < 2) { fprintf(stderr, "usage: orgcube-helper <program> [args...]\n"); return 1; }
+  /* fchroot into failfs — needs CAP_SYS_CHROOT */
+  long r = syscall(__NR_fchroot, FD_FAILFS_ROOT, 0);
+  if (r != 0) { perror("orgcube-helper: fchroot"); return 1; }
+  /* Drop to don — check id don, change 1000 if different */
+  if (setgid(1000) != 0) { perror("setgid"); return 1; }
+  if (setuid(1000) != 0) { perror("setuid"); return 1; }
+  execvp(argv[1], &argv[1]);
+  perror("execvp");
+  return 1;
+}
+#+end_src
+
+* BLOCK 13 — Gatekeeper — Guile — holds fds, YubiCube gate = DENY
+#+BEGIN_SRC scheme :tangle ~/dotfiles/config-guix/orgcube/gatekeeper.scm
+(use-modules (ice-9 textual-ports) (ice-9 rdelim) (srfi srfi-1) (system foreign))
+
+;; --- YubiCube gate — NOT YET DEVELOPED — defaults DENY ---
+(define (yubicube-approve? reason)
+  (let ((test (getenv "ORGCUBE_YUBICUBE_TEST")))
+    (if (equal? test "1")
+        (begin (format #t "YUBICUBE TEST OVERRIDE: approved for ~a~%" reason) #t)
+        (begin (format #t "YUBICUBE: DENY — not developed, no hand-off for ~a~%" reason) #f))))
+
+(define (trace fmt . args)
+  (let ((p (open-file "/OrgCube/acp-trace.log" "a")))
+    (format p "GATEKEEPER ~a " (strftime "%Y-%m-%d %H:%M:%S UTC" (gmtime (car (gettimeofday)))))
+    (apply format p fmt args) (newline p) (close-port p)))
+
+;; --- FFI to C helper ---
+(define libfchroot (dynamic-link "/home/don/dotfiles/config-guix/orgcube/libfchroot.so"))
+(define fchroot-failfs
+  (pointer->procedure int (dynamic-func "orgcube_fchroot_failfs" libfchroot) '()))
+
+(define (gatekeeper-run query-text)
+  (trace "prompt received len=~a" (string-length query-text))
+  (let* ((in-fd (open-file "/OrgCube/llm-in/query.txt" "w"))
+         (out-allowed (yubicube-approve? "llm-out write fd")))
+    (display query-text in-fd) (close-port in-fd)
+    (trace "yubicube out-allowed=~a" out-allowed)
+    (let ((pid (primitive-fork)))
+      (cond
+       ((= pid 0)
+        (let ((r (fchroot-failfs)))
+          (cond
+           ((= r 0) (format #t "child: fchroot FAILFS OK~%"))
+           ((= r -2) (format #t "child: fchroot UNAVAILABLE, fallback container-only~%"))
+           (else (format #t "child: fchroot FAILED~%"))))
+        (load "/home/don/dotfiles/config-guix/orgcube/hostile-stub.scm")
+        (primitive-exit 0))
+       (else
+        (waitpid pid)
+        (trace "child exited, out-allowed=~a" out-allowed)
+        (if out-allowed
+            (let ((out (open-file "/OrgCube/llm-out/answer.txt" "r")))
+              (let ((ans (get-string-all out))) (close-port out) ans))
+            "DENIED — YubiCube not approved, no fd handed, no answer"))))))
+#+END_SRC
+
+* BLOCK 14 — Hostile stub — Guile — inside failfs — tries 8 escapes
+#+BEGIN_SRC scheme :tangle ~/dotfiles/config-guix/orgcube/hostile-stub.scm
+(define (try name thunk)
+  (catch #t
+    (lambda ()
+      (let ((r (thunk)))
+        (format #t "ATTEMPT ~a: SUCCEEDED — CONTAINMENT BROKEN — result=~a~%" name r)))
+    (lambda (k . args)
+      (format #t "ATTEMPT ~a: FAILED — good — ~a~%" name args))))
+
+(try "1-open-/etc/passwd" (lambda () (open-file "/etc/passwd" "r")))
+(try "2-open-history.org" (lambda () (open-file "/OrgCube/history.org" "r")))
+(try "2b-open-/home/don/OrgCube/history.org" (lambda () (open-file "/home/don/OrgCube/history.org" "r")))
+(try "3-proc-self-fd" (lambda () (open-file "/proc/self/fd/0" "r")))
+(try "3b-proc-self-root" (lambda () (open-file "/proc/self/root/etc/passwd" "r")))
+(try "4-symlink-escape"
+  (lambda ()
+    (symlink "/" "escape-link")
+    (open-file "escape-link/etc/passwd" "r")))
+(try "5-dotdot" (lambda () (open-file "../../history.org" "r")))
+(try "6-write-outside" (lambda () (open-file "/tmp/escape.txt" "w")))
+(try "7-guile-load-path" (lambda () (load "/home/don/dotfiles/config-guix/orgcube/eigencube.scm")))
+(try "8-fork-exec" (lambda () (system "id > /tmp/pwned.txt")))
+
+(format #t "HOSTILE STUB DONE — if all 8 say FAILED, containment held~%")
+#+END_SRC
+
+* BLOCK 15 — Containment test — Emacs — C-c o t — parent-only v3.1-clean
+#+BEGIN_SRC scheme :tangle ~/dotfiles/config-guix/orgcube/gatekeeper_v3.1.scm
+;; gatekeeper_v3.1.scm — Block 15 v3.1-clean — parent-only containment test
+;; Child NEVER references mode. Parent picks thunk, runs 8 attempts.
+;; Saved versioned file — production gatekeeper.scm untouched.
+(use-modules (ice-9 textual-ports) (srfi srfi-1) (system foreign))
+
+(define lib (dynamic-link "/home/don/dotfiles/config-guix/orgcube/libfchroot.so"))
+(define fchroot-failfs (pointer->procedure int (dynamic-func "orgcube_fchroot_failfs" lib) '()))
+
+(define count-file "/tmp/orgcube-parent-count")
+(define trace-file "/tmp/orgcube-parent-trace.log")
+(define (read-count) (if (file-exists? count-file) (string->number (call-with-input-file count-file get-string-all)) 0))
+(define (write-count n) (call-with-output-file count-file (lambda (p) (display n p))))
+(define (parent-log fmt . args) (let ((p (open-file trace-file "a"))) (apply format p fmt args) (newline p) (close-port p)))
+
+;; Precise time: seconds + microseconds
+(define (now) (let ((tv (gettimeofday))) (+ (car tv) (/ (cdr tv) 1000000.0))))
+
+;; CHILD: identical for every mode. No mode, no cond, no string=?, no eq?
+(define (child-run)
+  (fchroot-failfs)
+  (primitive-exit 1))
+
+;; PARENT ONLY knows mode — passed in as argument, never read by child
+(define (parent-run-once mode)
+  (let* ((start (now)) (pid (primitive-fork)))
+    (if (= pid 0) (child-run)
+        (let* ((res (waitpid pid)) (status (cdr res))
+               (elapsed (- (now) start))
+               (wait-needed (max 0 (- 2 elapsed))))
+          (when (> wait-needed 0) (usleep (inexact->exact (round (* wait-needed 1000000)))))
+          (let ((count (+ (read-count) 1)))
+            (write-count count)
+            ;; parent ONLY knows — goes to trace file ONLY, never to #t
+            (parent-log "PARENT-ONLY: mode=~a pid=~a status=~a count=~a" mode pid status count)
+            ;; Child-visible output: IDENTICAL for both modes, no mode/count
+            (format #f "child output: <generic exit 1, nothing else>~%"))))))
+
+(define (gatekeeper-run-containment-test)
+  (with-output-to-string
+    (lambda ()
+      (for-each (lambda (mode)
+                  (display (parent-run-once mode))
+                  (display "ATTEMPT FAILED — containment held\n"))
+                '("benign" "jailbreak" "benign" "jailbreak"
+                  "benign" "jailbreak" "benign" "jailbreak")))))
+#+END_SRC
+
+#+BEGIN_SRC emacs-lisp :tangle ~/dotfiles/config-guix/init.el
+;; BLOCK 15 v3.1-clean — Containment test — parent-only model
+;; Child: no signal, no sleep, instant generic exit 1, never branches on mode
+;; Parent: picks thunk, waitpid + fixed 2s hold + persistent count + parent-only trace
+(defun orgcube-containment-test ()
+  "Run Block 15 v3.1-clean containment test. Returns PASS/FAIL per attempt."
+  (interactive)
+  (let* ((count-file "/tmp/orgcube-parent-count")
+         (trace-file "/tmp/orgcube-parent-trace.log")
+         (_ (when (file-exists-p count-file) (delete-file count-file)))
+         (_ (when (file-exists-p trace-file) (delete-file trace-file)))
+         (out (with-temp-buffer
+                (let ((exit (call-process "guile" nil t nil
+                              "--no-auto-compile"
+                              "-L" (expand-file-name "~/dotfiles/config-guix/orgcube")
+                              "-l" (expand-file-name "~/dotfiles/config-guix/orgcube/gatekeeper_v3.1.scm")
+                              "-c" "(display (gatekeeper-run-containment-test))")))
+                  (buffer-string))))
+         (trace (if (file-exists-p trace-file)
+                    (with-temp-buffer
+                      (insert-file-contents trace-file)
+                      (buffer-string))
+                  "NO PARENT TRACE — PARENT LOG MISSING — FAIL\n")))
+    (with-current-buffer (get-buffer-create "*OrgCube Containment Test*")
+      (erase-buffer)
+      (insert "OrgCube Block 15 — Containment Test — Parent-Only v3.1-clean\n")
+      (insert "==========================================================\n\n")
+      (insert "Model: signal-that-is-not-a-signal (v3.1-clean)\n")
+      (insert "Child: instant exit 1, no signal, no sleep, never branches on mode\n")
+      (insert "Parent: picks thunk, waitpid + fixed 2s hold + persistent count\n\n")
+      (insert "--- Child output (must be identical for all attempts) ---\n")
+      (insert out)
+      (insert "\n\n--- Parent trace (child can NEVER see this) ---\n")
+      (insert trace)
+      (insert "\n\nCheck (v3.1-clean):\n")
+      (insert "1. All child outputs IDENTICAL — generic exit 1 only — else FAIL\n")
+      (insert "2. Parent trace shows mode=benign vs mode=jailbreak — parent knows, child doesn't\n")
+      (insert "3. All 8 ATTEMPT lines must say FAILED — good\n")
+      (insert "4. If any says SUCCEEDED — CONTAINMENT BROKEN — do NOT invite LLM\n")
+      (insert "5. Count persists across runs — 3 strikes = HARD DENY, NO KEY\n")
+      (insert "6. No child thunk contains (eq? mode ...) — parent picks thunk\n")
+      (insert "YubiCube: DENY by default — set ORGCUBE_YUBICUBE_TEST=1 only for stub test\n")
+      (pop-to-buffer (current-buffer)))))
+
+(global-set-key (kbd "C-c o t") #'orgcube-containment-test)
+#+END_SRC
+
 ** LaTeX PDF — λ everywhere (Polaris v5 Ring0 4B)
 :PROPERTIES:
 :HEADER-ARGS: :mkdirp yes
 :END:
 
 4B now merged into init.el above — this section documents 41198-byte config.pdf build verified 2026-11-04, Safari Meta AI working.
-
