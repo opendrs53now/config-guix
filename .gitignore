@@ -25,3 +25,5 @@ config.org.4B-only
 *.bak
 *current-*-bak
 *full-*-bak
+orgcube/libfchroot.so
+orgcube/archive/
